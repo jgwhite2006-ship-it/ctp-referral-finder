@@ -229,7 +229,7 @@
             <option value="custom">Custom…</option>
           </select>
           <span class="custom-radius" id="customRadiusWrap" hidden>
-            <input type="number" id="radiusCustom" min="1" max="50" step="1" value="20" inputmode="numeric" aria-label="Custom radius in miles (1 to 50)">
+            <input type="number" id="radiusCustom" min="1" max="100" step="1" value="20" inputmode="numeric" aria-label="Custom radius in miles (1 to 100)">
             <span>mi</span>
           </span>
         </div>
@@ -894,8 +894,8 @@ document.querySelectorAll("#results th[data-k]").forEach(th => th.addEventListen
 }));
 document.getElementById("filter").addEventListener("change", render);
 document.getElementById("goBtn").addEventListener("click", () => search());
-/* ---------- Radius (presets + custom, max 50 miles) ---------- */
-const MAX_RADIUS_MI = 50;
+/* ---------- Radius (presets + custom, max 100 miles) ---------- */
+const MAX_RADIUS_MI = 100;
 function getRadius(){
   const sel = document.getElementById("radius");
   if(sel.value !== "custom") return +sel.value;
