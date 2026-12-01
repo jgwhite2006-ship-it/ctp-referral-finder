@@ -673,6 +673,20 @@ async function addContacts(list){
 }
 function contactText(r){ return r.contact ? r.contact.person + (r.contact.title ? " (" + r.contact.title + ")" : "") : ""; }
 
+/* ---------- Copy text synchronously (works before focus moves to a new tab) ---------- */
+function copyTextNow(text){
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", "");
+  ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try{ ok = document.execCommand("copy"); }catch(e){ ok = false; }
+  ta.remove();
+  if(!ok && navigator.clipboard){ navigator.clipboard.writeText(text).catch(() => {}); ok = true; }
+  return ok;
+}
+
 /* ---------- Toast ---------- */
 function showToast(msg){
   let t = document.getElementById("toast");
@@ -742,12 +756,13 @@ function render(){
   tb.querySelectorAll("[data-abp]").forEach(b => b.addEventListener("click", async e => {
     e.stopPropagation();
     const name = b.dataset.abp;
-    // Open the tab first (inside the click) so pop-up blockers allow it, then copy the name.
+    // Copy FIRST, while this page still has focus. Opening the new tab moves focus away,
+    // and browsers refuse clipboard writes from a page that isn't focused.
+    const copied = copyTextNow(name);
     const a = document.createElement("a");
     a.href = VERIFY_URL; a.target = "_blank"; a.rel = "noopener";
     document.body.appendChild(a); a.click(); a.remove();
-    try{ await navigator.clipboard.writeText(name); showToast(`Copied “${name}”. Paste it into the ABP search (Ctrl + V).`); }
-    catch(err){ showToast(`Search the ABP page for: ${name}`); }
+    showToast(copied ? `Copied “${name}”. Paste it into the ABP search (Ctrl + V).` : `Couldn't copy. Search the ABP page for: ${name}`);
     b.textContent = "Opened ✓"; b.classList.add("done");
   }));
   tb.querySelectorAll("tr.row").forEach(tr => tr.addEventListener("click", e => {
