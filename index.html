@@ -98,6 +98,9 @@
   .theme-switch .sun{display:none} .theme-switch[aria-checked="true"] .sun{display:block} .theme-switch[aria-checked="true"] .moon{display:none}
   .contactcell{min-width:170px}
   .doc{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px;font-size:12px;color:var(--ink2)}
+  .detbtn{display:inline-block;margin:2px 0 3px;font:inherit;font-size:11.5px;font-weight:700;white-space:nowrap;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink2);cursor:pointer}
+  .detbtn:hover{border-color:var(--ctp-teal);color:var(--link)}
+  .limit-note{font-size:12px;color:var(--muted);margin-left:auto;align-self:center}
   .abpbtn{font:inherit;font-size:11px;font-weight:700;white-space:nowrap;padding:3px 8px;border-radius:999px;border:1px solid var(--ctp-teal);background:transparent;color:var(--link);cursor:pointer}
   .abpbtn:hover{background:var(--hover)}
   .abpbtn.done{border-color:var(--ctp-lime);color:var(--npi)}
@@ -229,6 +232,7 @@
       <label class="toggle"><input type="checkbox" id="incSchools" checked> Schools</label>
       <label class="toggle"><input type="checkbox" id="incChildcare"> Preschools &amp; childcare</label>
       <label class="toggle"><input type="checkbox" id="incTherapy" checked> Competitor therapy clinics</label>
+      <span class="limit-note" id="limitNote"></span>
     </div>
     <div id="status">Loading Google Maps…</div>
   </div>
@@ -316,8 +320,11 @@ const THERAPY_RE = /therap|speech|feeding|\baba\b|autism/i;
 const MEDICAL_RE = /hospital|medical center|pediatrics\b|pediatrician|family medicine/i;
 const PRIORITY_RANK = {High:1, Medium:2, Low:3};
 const COLORS = {High:"#4ba8b2", Medium:"#51668f", Low:"#8a94a6"};
-const FIELDS = ["id","displayName","formattedAddress","location","types","primaryType",
-                "nationalPhoneNumber","websiteURI","googleMapsURI"];
+// Only Pro-tier fields in the bulk searches (5,000 free requests/month instead of 1,000).
+// Phone and website are fetched one place at a time, only when someone clicks "Phone & website".
+const FIELDS = ["id","displayName","formattedAddress","location","types","primaryType","googleMapsURI"];
+// Shown under the search bar; keep in sync with the daily quota set in Google Cloud.
+const DAILY_SEARCH_LIMIT = 12;
 
 let map, Place, AdvancedMarkerElement, PinElement, infoWin, autocomplete;
 let markers = [], centerMarker = null, ring = null;
@@ -491,6 +498,7 @@ async function search(){
 
     const results = await Promise.allSettled(jobs);
     const failures = results.filter(r => r.status === "rejected");
+    const quotaHit = failures.some(f => isQuotaError(f.reason));
     if(failures.length === results.length) throw failures[0].reason;
 
     const seen = new Map();
@@ -506,7 +514,7 @@ async function search(){
         seen.set(p.id, {
           key: p.id, name: p.displayName || "", category: cl.category, priority: cl.priority,
           priorityRank: PRIORITY_RANK[cl.priority], dist, address: p.formattedAddress || "",
-          phone: p.nationalPhoneNumber || "", website: p.websiteURI || "",
+          phone: "", website: "", place: p, detailsLoaded: false,
           mapsUrl: p.googleMapsURI || "", loc, npi: null, therapy: !!cl.therapy
         });
       }
@@ -524,11 +532,17 @@ async function search(){
     render();
     const npiMsg = npiNote ? " " + npiNote : "";
     setStatus(rows.length
-      ? `Found ${rows.length} places within ${radiusMi} miles of ${c.label}.` + (failures.length ? ` (${failures.length} search categories failed; results may be incomplete.)` : "") + npiMsg
+      ? `Found ${rows.length} places within ${radiusMi} miles of ${c.label}.` +
+        (quotaHit ? " (The daily search limit was reached partway through, so some results may be missing.)"
+                  : failures.length ? ` (${failures.length} search categories failed; results may be incomplete.)` : "") + npiMsg
       : "No places found. Try a larger radius.");
   }catch(err){
     console.error(err);
-    setStatus("Search failed: " + (err.message || err) + ". Check that \"Places API (New)\" is enabled for your key.", true);
+    if(isQuotaError(err)){
+      setStatus(`Daily search limit reached (about ${DAILY_SEARCH_LIMIT} searches per day, to keep the tool free). It resets overnight. Please try again tomorrow.`, true);
+    }else{
+      setStatus("Search failed: " + (err.message || err) + ". Check that \"Places API (New)\" is enabled for your key.", true);
+    }
   }finally{
     btn.disabled = false;
   }
@@ -694,6 +708,24 @@ function copyTextNow(text){
   return ok;
 }
 
+/* ---------- Quota + on-demand details ---------- */
+function isQuotaError(err){
+  return /RESOURCE_EXHAUSTED|OVER_QUERY_LIMIT|QUOTA|rate limit|\b429\b/i.test(String(err && (err.code || "") + " " + (err.message || err)));
+}
+async function loadDetails(r){
+  if(!r.place || r.detailsLoaded) return;
+  try{
+    await r.place.fetchFields({fields: ["nationalPhoneNumber","websiteURI"]});
+    r.phone = r.place.nationalPhoneNumber || "";
+    r.website = r.place.websiteURI || "";
+    r.detailsLoaded = true;
+    if(!r.phone && !r.website) r.noDetails = true;
+  }catch(e){
+    console.warn(e);
+    showToast(isQuotaError(e) ? "Daily limit reached for phone/website lookups. Try again tomorrow." : "Couldn't load phone & website. Try again.");
+  }
+}
+
 /* ---------- Toast ---------- */
 function showToast(msg){
   let t = document.getElementById("toast");
@@ -759,7 +791,9 @@ function render(){
     const person = r.contact ? `<div class="person" title="From the NPI registry${r.contact.updated ? " (last updated " + esc(r.contact.updated) + ")" : ""}. May be outdated; confirm when you call.">
         <span class="pname">${esc(r.contact.person)}</span>${r.contact.title ? `<span class="ptitle">${esc(r.contact.title)}</span>` : ""}
         ${r.contact.phone && r.contact.phone !== r.phone ? `<span class="ptitle">${esc(r.contact.phone)}</span>` : ""}</div>` : "";
-    const contact = person + (r.phone ? `<div class="phone">${esc(r.phone)}</div>` : "") + (links ? `<div class="links">${links}</div>` : "");
+    const detailsBtn = (r.place && !r.detailsLoaded) ? `<button type="button" class="detbtn" data-det="${i}">Phone &amp; website</button>` :
+                       r.noDetails ? `<span class="ptitle">No phone listed</span>` : "";
+    const contact = person + (r.phone ? `<div class="phone">${esc(r.phone)}</div>` : "") + detailsBtn + (links ? `<div class="links">${links}</div>` : "");
     return `<tr class="row" data-i="${i}">
       <td><span class="tag ${r.priority}">${r.priority}</span></td>
       <td class="namecell"><b>${esc(r.name)}</b><span class="addr-line">${esc(String(r.address).replace(/, USA$/,""))}</span></td>
@@ -768,6 +802,12 @@ function render(){
       <td class="npicell">${npiCell(r)}</td>
       <td class="contactcell">${contact}</td></tr>`;
   }).join("") : `<tr><td colspan="6" class="empty">No results to show.</td></tr>`;
+  tb.querySelectorAll("[data-det]").forEach(b => b.addEventListener("click", async e => {
+    e.stopPropagation();
+    b.disabled = true; b.textContent = "Loading…";
+    await loadDetails(list[+b.dataset.det]);
+    render();
+  }));
   tb.querySelectorAll("[data-abp]").forEach(b => b.addEventListener("click", async e => {
     e.stopPropagation();
     const name = b.dataset.abp;
@@ -907,6 +947,8 @@ document.querySelectorAll("#seg button").forEach(btn => btn.addEventListener("cl
   setSeg(btn.dataset.f);
   render(); updateMarkerVisibility();
 }));
+
+document.getElementById("limitNote").textContent = `Up to ${DAILY_SEARCH_LIMIT} searches per day · resets overnight`;
 
 loadGoogle();
 </script>
