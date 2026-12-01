@@ -49,7 +49,6 @@
   .wordmark .c{color:var(--ctp-slate)} [data-theme="dark"] .wordmark .c{color:#7d93c0} .wordmark .t{color:var(--ctp-lime)} .wordmark .p{color:var(--ctp-teal)}
   .brand small{display:block;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.01em;margin-top:3px}
   .topbar .spacer{flex:1}
-  .beta{font-size:12px;font-weight:700;color:var(--slate-dark);background:var(--soft);border:1px solid var(--line);padding:5px 10px;border-radius:999px}
 
   .hero{background:var(--hero);color:#fff;position:relative;overflow:hidden}
   .hero::after{content:"";position:absolute;right:-80px;top:-80px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(167,206,58,.35),rgba(167,206,58,0) 70%)}
@@ -75,14 +74,6 @@
   .btn-ghost:hover{background:var(--soft)}
   .btn:disabled{opacity:.5;cursor:default;box-shadow:none}
 
-  .quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}
-  .quick-label{font-size:13px;font-weight:700;color:var(--muted);margin-right:2px}
-  .chip{font:inherit;font-size:13px;font-weight:700;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:all .15s ease}
-  .chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ctp-lime)}
-  .chip:hover{border-color:var(--ctp-teal);background:var(--hover)}
-  .chip.active{background:var(--ctp-slate);border-color:var(--ctp-slate);color:#fff}
-  .chip.active::before{background:var(--ctp-lime)}
-
   .options{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
   .toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink);padding:6px 12px 6px 8px;border-radius:999px;background:var(--soft);cursor:pointer;user-select:none}
   .toggle input{appearance:none;width:30px;height:18px;border-radius:999px;background:var(--track);position:relative;cursor:pointer;transition:background .15s}
@@ -96,7 +87,6 @@
   @keyframes spin{to{transform:rotate(360deg)}}
 
   .setup{background:#fffbea;border:1px solid #f3dc8a;border-radius:var(--radius);padding:14px 18px;margin-bottom:16px;font-size:14px;line-height:1.5}
-  [data-theme="dark"] .beta{color:var(--ink2)}
   [data-theme="dark"] .setup{background:#2a2414;border-color:#5a4b1d}
   body{transition:background .2s ease,color .2s ease}
   .theme-switch{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:13px;font-weight:700;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 4px;cursor:pointer}
@@ -163,7 +153,7 @@
   footer{max-width:1320px;margin:0 auto;padding:0 28px 32px;font-size:12px;color:var(--muted)}
 
   @media(min-width:1080px){.grid{grid-template-columns:5fr 7fr}}
-  @media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)} .hero-inner{padding:26px 20px 84px} main,.topbar-inner,footer{padding-left:16px;padding-right:16px} #map{height:380px} .beta{display:none}}
+  @media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)} .hero-inner{padding:26px 20px 84px} main,.topbar-inner,footer{padding-left:16px;padding-right:16px} #map{height:380px}}
 </style>
 </head>
 <body>
@@ -182,7 +172,6 @@
     </div>
   </a>
   <div class="spacer"></div>
-  <span class="beta">Referral Source Finder · Beta</span>
   <button type="button" class="theme-switch" id="themeSwitch" role="switch" aria-checked="false" aria-label="Light mode">
     <span class="track"><span class="knob">
       <svg class="moon" viewBox="0 0 24 24" fill="#51668f"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -193,9 +182,9 @@
 </div></div>
 
 <section class="hero"><div class="hero-inner">
-  <div class="eyebrow">Discovering ability in every child</div>
+  <div class="eyebrow">Improving Lives, Changing Futures</div>
   <h1>Find referral partners near any clinic</h1>
-  <p>Pick a CTP location or enter any address to map nearby pediatricians, children's hospitals, family doctors, and schools, ranked by referral potential.</p>
+  <p>Enter a clinic address to map nearby pediatricians, children's hospitals, family doctors, and schools, ranked by referral potential.</p>
 </div></section>
 
 <main>
@@ -221,9 +210,6 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         Find referral sources
       </button>
-    </div>
-    <div class="quick" id="quick">
-      <span class="quick-label">CTP locations:</span>
     </div>
     <div class="options">
       <label class="toggle"><input type="checkbox" id="incSchools" checked> Schools</label>
@@ -292,7 +278,7 @@
             <th>Pediatric specialty <span style="text-transform:none;letter-spacing:0;font-weight:600">(unverified)</span></th>
             <th>Contact</th>
           </tr></thead>
-          <tbody><tr><td colspan="6" class="empty">Pick a CTP location above or enter an address to see results.</td></tr></tbody>
+          <tbody><tr><td colspan="6" class="empty">Enter an address above to see results.</td></tr></tbody>
         </table>
       </div>
       <p class="note">Results come from Google Maps and the NPI registry. Click a row to find it on the map. Google returns up to 20 places per search category, so a large radius in a dense area may not show everything.</p>
@@ -373,7 +359,6 @@ async function init(){
       picked = {lat: place.location.lat(), lng: place.location.lng(),
                 label: place.formattedAddress || place.displayName};
       lastAddress = picked.label;
-      document.querySelectorAll("#quick .chip").forEach(c => c.classList.remove("active"));
       search();
     }catch(e){ console.error(e); setStatus("Couldn't read that address. Try picking it again.", true); }
   };
@@ -821,34 +806,6 @@ document.getElementById("themeSwitch").addEventListener("click", () => {
   }
 });
 applyThemeUI();
-
-/* ---------- CTP locations (from childrenstherapyplace.com) ---------- */
-const CTP_LOCATIONS = [
-  {name:"Boise · Allumbaugh", addr:"101 S Allumbaugh Way, Boise, ID 83709"},
-  {name:"Meridian", addr:"68 S Baltic Ave, Meridian, ID 83642"},
-  {name:"Nampa", addr:"5640 E Franklin Rd, Suite 180, Nampa, ID 83687"},
-  {name:"Twin Falls", addr:"1399 Fillmore St, #502, Twin Falls, ID 83301"},
-  {name:"Mountain Home", addr:"245 N 3rd E, Mountain Home, ID 83647"}
-];
-const quick = document.getElementById("quick");
-CTP_LOCATIONS.forEach(loc => {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "chip"; b.textContent = loc.name; b.title = loc.addr;
-  b.addEventListener("click", async () => {
-    if(!Place){ setStatus("Google Maps is still loading. Try again in a moment.", true); return; }
-    quick.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c === b));
-    try{ autocomplete.value = loc.addr; }catch(e){}
-    try{
-      setStatus("Looking up " + loc.name + "…");
-      const {places} = await Place.searchByText({textQuery: loc.addr, fields:["location","formattedAddress"], maxResultCount:1, region:"us"});
-      if(!places || !places.length) throw new Error("not found");
-      picked = {lat: places[0].location.lat(), lng: places[0].location.lng(), label: places[0].formattedAddress || loc.addr};
-      lastAddress = picked.label;
-      search();
-    }catch(e){ setStatus("Couldn't find that CTP location. Try typing the address instead.", true); }
-  });
-  quick.appendChild(b);
-});
 
 // Segmented priority filter (drives the hidden select)
 document.querySelectorAll("#seg button").forEach(btn => btn.addEventListener("click", () => {
