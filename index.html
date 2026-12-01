@@ -407,6 +407,9 @@ function milesBetween(a, b){
   return 2*R*Math.asin(Math.sqrt(h));
 }
 
+// Children's Therapy Place's own clinics are left out of the results.
+function isCTP(name){ return /children[’'`]?s\s+therapy\s+place/i.test(name || "") || /^\s*CTP\b/.test(name || ""); }
+let ctpAddresses = new Set(); // "housenumber|zip" of CTP clinics found in this search
 function classify(p){
   const name = p.displayName || "";
   const types = p.types || [];
@@ -417,7 +420,7 @@ function classify(p){
   if(has("school") || has("primary_school") || has("secondary_school")) return {category:"School", priority:"Medium"};
   if(has("hospital") || has("general_hospital"))
     return kid ? {category:"Children's hospital", priority:"High"} : {category:"Hospital", priority:"Medium"};
-  if(/children'?s therapy place/i.test(name)) return {category:"Children's Therapy Place (you)", priority:"Low", self:true};
+  if(isCTP(name)) return {category:"Children's Therapy Place", priority:"Low", self:true};
   if(has("physiotherapist") || (THERAPY_RE.test(name) && !MEDICAL_RE.test(name)))
     return {category:"Therapy clinic (competitor)", priority:"Low", therapy:true};
   if(/psych|counsel|behavioral health|mental health/i.test(name)) return {category:"Mental / behavioral health", priority:"Medium"};
@@ -511,6 +514,7 @@ async function search(){
     if(failures.length === results.length) throw failures[0].reason;
 
     const seen = new Map();
+    ctpAddresses = new Set();
     for(const r of results){
       if(r.status !== "fulfilled") continue;
       for(const p of r.value){
@@ -519,6 +523,11 @@ async function search(){
         const dist = milesBetween(center, loc);
         if(dist > radiusMi) continue;
         const cl = classify(p);
+        if(cl.self){ // skip CTP itself, but remember its address so NPI-only rows there are skipped too
+          const k = houseNumOf(p.formattedAddress) + "|" + zipOf(p.formattedAddress);
+          ctpAddresses.add(k);
+          continue;
+        }
         if(cl.therapy && !opts.therapy) continue;
         seen.set(p.id, {
           key: p.id, name: p.displayName || "", category: cl.category, priority: cl.priority,
@@ -534,6 +543,7 @@ async function search(){
     render();
     setStatus("Checking the federal NPI registry for pediatric specialists…");
     const npiNote = await enrichWithNPI(rows);
+    rows = rows.filter(r => !(r.npiOnly && ctpAddresses.has(houseNumOf(r.address) + "|" + zipOf(r.address))));
     drawMap(center, meters);
     render();
     setStatus("Looking up contact people…");
@@ -838,7 +848,7 @@ function render(){
 
   const counts = {};
   rows.forEach(r => counts[r.category] = (counts[r.category] || 0) + 1);
-  const order = ["Children's hospital","Pediatric practice","Pediatric practice (NPI only)","Family / general clinic","Hospital","Mental / behavioral health","School","Preschool / Childcare","Therapy clinic (competitor)","Children's Therapy Place (you)","Other"];
+  const order = ["Children's hospital","Pediatric practice","Pediatric practice (NPI only)","Family / general clinic","Hospital","Mental / behavioral health","School","Preschool / Childcare","Therapy clinic (competitor)","Other"];
   document.getElementById("summary").innerHTML = order.filter(k => counts[k])
     .map(k => `<span class="pill">${esc(k)} <b>${counts[k]}</b></span>`).join("");
   document.getElementById("stats").hidden = !rows.length;
