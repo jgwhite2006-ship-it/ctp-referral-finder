@@ -66,6 +66,11 @@
   #acHost gmp-place-autocomplete{width:100%}
   select{font:inherit;font-size:15px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;padding:12px 38px 12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23667085' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;appearance:none;cursor:pointer;height:48px}
   select:focus{outline:3px solid rgba(75,168,178,.3);border-color:var(--ctp-teal)}
+  .radius-wrap{display:flex;gap:8px;align-items:center}
+  .custom-radius{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0}
+  .custom-radius[hidden]{display:none}
+  .custom-radius input{width:84px;height:48px;font:inherit;font-size:15px;font-weight:600;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+  .custom-radius input:focus{outline:3px solid rgba(75,168,178,.3);border-color:var(--ctp-teal)}
   .btn{font:inherit;font-size:15px;font-weight:700;height:48px;padding:0 22px;border-radius:12px;border:0;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .08s ease,box-shadow .15s ease,background .15s ease}
   .btn-primary{background:var(--primary);color:#fff;box-shadow:0 6px 16px rgba(81,102,143,.28)}
   .btn-primary:hover{background:var(--primary-hover)}
@@ -215,12 +220,19 @@
         <div id="acHost"></div>
       </div>
       <label class="field">Radius
-        <select id="radius">
-          <option value="3">3 miles</option>
-          <option value="5" selected>5 miles</option>
-          <option value="10">10 miles</option>
-          <option value="15">15 miles</option>
-        </select>
+        <div class="radius-wrap">
+          <select id="radius">
+            <option value="3">3 miles</option>
+            <option value="5" selected>5 miles</option>
+            <option value="10">10 miles</option>
+            <option value="15">15 miles</option>
+            <option value="custom">Custom…</option>
+          </select>
+          <span class="custom-radius" id="customRadiusWrap" hidden>
+            <input type="number" id="radiusCustom" min="1" max="50" step="1" value="20" inputmode="numeric" aria-label="Custom radius in miles (1 to 50)">
+            <span>mi</span>
+          </span>
+        </div>
       </label>
       <button type="button" class="btn btn-primary" id="goBtn" disabled>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -463,7 +475,7 @@ async function search(){
       if(!c){ setStatus("Pick an address from the suggestion list first.", true); return; }
       picked = c; lastAddress = c.label;
     }
-    const radiusMi = +document.getElementById("radius").value;
+    const radiusMi = getRadius();
     const meters = radiusMi * 1609.34;
     const opts = {
       schools: document.getElementById("incSchools").checked,
@@ -837,7 +849,7 @@ function render(){
   const nContacts = rows.filter(r => r.contact).length;
   if(nContacts) document.getElementById("summary").insertAdjacentHTML("beforeend",
     `<span class="pill pill-accent">Named contacts <b>${nContacts}</b></span>`);
-  document.getElementById("stRadius").textContent = lastAddress ? "within " + document.getElementById("radius").value + " mi of " + lastAddress.split(",")[0] : "";
+  document.getElementById("stRadius").textContent = lastAddress ? "within " + getRadius() + " mi of " + lastAddress.split(",")[0] : "";
   document.getElementById("copyBtn").disabled = !rows.length;
   document.getElementById("csvBtn").disabled = !rows.length;
 }
@@ -882,7 +894,33 @@ document.querySelectorAll("#results th[data-k]").forEach(th => th.addEventListen
 }));
 document.getElementById("filter").addEventListener("change", render);
 document.getElementById("goBtn").addEventListener("click", () => search());
-["radius","incSchools","incChildcare","incTherapy"].forEach(id =>
+/* ---------- Radius (presets + custom, max 50 miles) ---------- */
+const MAX_RADIUS_MI = 50;
+function getRadius(){
+  const sel = document.getElementById("radius");
+  if(sel.value !== "custom") return +sel.value;
+  const inp = document.getElementById("radiusCustom");
+  let v = Math.round(+inp.value);
+  if(!isFinite(v) || v < 1) v = 1;
+  if(v > MAX_RADIUS_MI) v = MAX_RADIUS_MI;
+  inp.value = v; // show the clamped value
+  return v;
+}
+document.getElementById("radius").addEventListener("change", e => {
+  const custom = e.target.value === "custom";
+  document.getElementById("customRadiusWrap").hidden = !custom;
+  if(custom){ const inp = document.getElementById("radiusCustom"); inp.focus(); inp.select(); }
+  else if(picked) search();
+});
+const radiusCustom = document.getElementById("radiusCustom");
+radiusCustom.addEventListener("change", () => {
+  const before = +radiusCustom.value;
+  const v = getRadius();
+  if(before > MAX_RADIUS_MI) showToast(`The radius is limited to ${MAX_RADIUS_MI} miles.`);
+  if(picked) search();
+});
+radiusCustom.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); radiusCustom.blur(); } });
+["incSchools","incChildcare","incTherapy"].forEach(id =>
   document.getElementById(id).addEventListener("change", () => { if(picked) search(); }));
 
 /* ---------- Theme (dark default, light toggle) ---------- */
@@ -905,7 +943,7 @@ document.getElementById("themeSwitch").addEventListener("click", () => {
   // The Google map's color scheme is fixed when it's created, so rebuild it and redraw results.
   if(window._MapCtor){
     createMap();
-    if(picked && rows.length){ drawMap({lat: picked.lat, lng: picked.lng}, +document.getElementById("radius").value * 1609.34); updateMarkerVisibility(); }
+    if(picked && rows.length){ drawMap({lat: picked.lat, lng: picked.lng}, getRadius() * 1609.34); updateMarkerVisibility(); }
   }
 });
 applyThemeUI();
