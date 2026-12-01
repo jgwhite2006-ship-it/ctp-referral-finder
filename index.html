@@ -113,7 +113,13 @@
 
   /* Stats */
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
-  .stat{padding:16px 18px;position:relative;overflow:hidden}
+  .stat{padding:16px 18px;position:relative;overflow:hidden;cursor:pointer;user-select:none;transition:transform .12s ease,box-shadow .15s ease,border-color .15s ease,background .15s ease}
+  .stat:hover{transform:translateY(-2px);border-color:var(--accent,var(--ctp-slate))}
+  .stat:focus-visible{outline:3px solid rgba(75,168,178,.45);outline-offset:2px}
+  .stat.active{border-color:var(--accent,var(--ctp-slate));box-shadow:0 0 0 2px var(--accent,var(--ctp-slate)), var(--shadow);background:linear-gradient(0deg,color-mix(in srgb,var(--accent) 10%,var(--card)),var(--card))}
+  .stat.active::after{content:"Filtering ✕";position:absolute;top:46px;right:14px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--accent);color:#fff}
+  .stats.has-active .stat:not(.active){opacity:.6}
+  .stats.has-active .stat:not(.active):hover{opacity:1}
   .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent,var(--ctp-slate))}
   .stat .k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
   .stat .v{font-size:30px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -228,10 +234,10 @@
   </div>
 
   <div class="stats" id="stats" hidden>
-    <div class="card stat" style="--accent:var(--ctp-slate)"><div class="k">Total found</div><div class="v" id="stTotal">0</div><div class="s" id="stRadius"></div></div>
-    <div class="card stat" style="--accent:var(--ctp-teal)"><div class="k">High priority</div><div class="v" id="stHigh">0</div><div class="s">Pediatric practices &amp; children's hospitals</div></div>
-    <div class="card stat" style="--accent:var(--ctp-lime)"><div class="k">Lists pediatric specialty</div><div class="v" id="stNpi">0</div><div class="s">Self-reported in NPI registry · unverified</div></div>
-    <div class="card stat" style="--accent:#8a94a6"><div class="k">Competitors</div><div class="v" id="stComp">0</div><div class="s">Other therapy clinics nearby</div></div>
+    <div class="card stat" data-stat="all" role="button" tabindex="0" aria-pressed="false" style="--accent:var(--ctp-slate)"><div class="k">Total found</div><div class="v" id="stTotal">0</div><div class="s" id="stRadius"></div></div>
+    <div class="card stat" data-stat="high" role="button" tabindex="0" aria-pressed="false" style="--accent:var(--ctp-teal)"><div class="k">High priority</div><div class="v" id="stHigh">0</div><div class="s">Pediatric practices &amp; children's hospitals</div></div>
+    <div class="card stat" data-stat="npi" role="button" tabindex="0" aria-pressed="false" style="--accent:var(--ctp-lime)"><div class="k">Lists pediatric specialty</div><div class="v" id="stNpi">0</div><div class="s">Self-reported in NPI registry · unverified</div></div>
+    <div class="card stat" data-stat="comp" role="button" tabindex="0" aria-pressed="false" style="--accent:#8a94a6"><div class="k">Competitors</div><div class="v" id="stComp">0</div><div class="s">Other therapy clinics nearby</div></div>
   </div>
 
   <div class="grid">
@@ -506,6 +512,7 @@ async function search(){
       }
     }
     rows = [...seen.values()];
+    statFilter = null; applyStatUI();
     drawMap(center, meters);
     render();
     setStatus("Checking the federal NPI registry for pediatric specialists…");
@@ -719,9 +726,17 @@ function openInfo(r, m){
 }
 
 /* ---------- Table ---------- */
+let statFilter = null; // null (show all) | "all" | "high" | "npi" | "comp"
+const STAT_TESTS = {
+  all:  () => true,
+  high: r => r.priority === "High",
+  npi:  r => !!r.npi,
+  comp: r => !!r.therapy
+};
+function passesStat(r){ return !statFilter || STAT_TESTS[statFilter](r); }
 function visibleRows(){
   const f = document.getElementById("filter").value;
-  const list = rows.filter(r => f === "all" || r.priority === f);
+  const list = rows.filter(r => (f === "all" || r.priority === f) && passesStat(r));
   list.sort((a,b) => {
     let x = a[sortKey], y = b[sortKey];
     if(x == null && y != null) return 1;
@@ -853,16 +868,44 @@ document.getElementById("themeSwitch").addEventListener("click", () => {
   // The Google map's color scheme is fixed when it's created, so rebuild it and redraw results.
   if(window._MapCtor){
     createMap();
-    if(picked && rows.length) drawMap({lat: picked.lat, lng: picked.lng}, +document.getElementById("radius").value * 1609.34);
+    if(picked && rows.length){ drawMap({lat: picked.lat, lng: picked.lng}, +document.getElementById("radius").value * 1609.34); updateMarkerVisibility(); }
   }
 });
 applyThemeUI();
 
 // Segmented priority filter (drives the hidden select)
+function setSeg(f){
+  document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.f === f));
+  document.getElementById("filter").value = f;
+}
+function applyStatUI(){
+  const stats = document.getElementById("stats");
+  stats.classList.toggle("has-active", !!statFilter);
+  stats.querySelectorAll("[data-stat]").forEach(c => {
+    const on = c.dataset.stat === statFilter;
+    c.classList.toggle("active", on);
+    c.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+// Show only the rows a card counts (and their map pins). One card at a time; click it again to show all.
+function updateMarkerVisibility(){
+  if(!map) return;
+  const f = document.getElementById("filter").value;
+  rows.forEach(r => { if(r.marker) r.marker.map = ((f === "all" || r.priority === f) && passesStat(r)) ? map : null; });
+}
+document.querySelectorAll("#stats [data-stat]").forEach(card => {
+  const toggle = () => {
+    statFilter = statFilter === card.dataset.stat ? null : card.dataset.stat;
+    setSeg("all");
+    applyStatUI(); render(); updateMarkerVisibility();
+  };
+  card.addEventListener("click", toggle);
+  card.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); } });
+});
 document.querySelectorAll("#seg button").forEach(btn => btn.addEventListener("click", () => {
-  document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b === btn));
-  document.getElementById("filter").value = btn.dataset.f;
-  render();
+  statFilter = null; applyStatUI();
+  setSeg(btn.dataset.f);
+  render(); updateMarkerVisibility();
 }));
 
 loadGoogle();
