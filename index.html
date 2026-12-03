@@ -66,6 +66,7 @@
   #acHost gmp-place-autocomplete{width:100%}
   select{font:inherit;font-size:15px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;padding:12px 38px 12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23667085' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;appearance:none;cursor:pointer;height:48px}
   select:focus{outline:3px solid rgba(75,168,178,.3);border-color:var(--ctp-teal)}
+  .show-label{font-size:13px;font-weight:700;color:var(--muted);align-self:center;margin-right:2px}
   .radius-wrap{display:flex;gap:8px;align-items:center}
   .custom-radius{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0}
   .custom-radius[hidden]{display:none}
@@ -240,6 +241,8 @@
       </button>
     </div>
     <div class="options">
+      <span class="show-label">Show:</span>
+      <label class="toggle"><input type="checkbox" id="incDoctors" checked> Doctors &amp; hospitals</label>
       <label class="toggle"><input type="checkbox" id="incSchools" checked> Schools</label>
       <label class="toggle"><input type="checkbox" id="incChildcare"> Preschools &amp; childcare</label>
       <label class="toggle"><input type="checkbox" id="incTherapy" checked> Competitor therapy clinics</label>
@@ -481,22 +484,29 @@ async function search(){
     const radiusMi = getRadius();
     const meters = radiusMi * 1609.34;
     const opts = {
+      doctors: document.getElementById("incDoctors").checked,
       schools: document.getElementById("incSchools").checked,
       childcare: document.getElementById("incChildcare").checked,
       therapy: document.getElementById("incTherapy").checked
     };
+    if(!opts.doctors && !opts.schools && !opts.childcare && !opts.therapy){
+      setStatus("Turn on at least one category (doctors, schools, childcare, or competitors) to search.", true);
+      return;
+    }
     setStatus("Searching Google Maps for nearby providers…");
     const center = {lat: c.lat, lng: c.lng};
 
-    const jobs = [
+    const jobs = [];
+    if(opts.doctors) jobs.push(
       nearby(center, meters, ["hospital"]),
       nearby(center, meters, ["doctor"]),
       textSearch(center, meters, "pediatrician"),
       textSearch(center, meters, "children's hospital"),
       textSearch(center, meters, "developmental pediatrics"),
       textSearch(center, meters, "family medicine clinic"),
-      textSearch(center, meters, "child psychologist")
-    ];
+      textSearch(center, meters, "child psychologist"),
+      textSearch(center, meters, "pediatric clinic"),
+      textSearch(center, meters, "pediatric nurse practitioner"));
     if(opts.schools) jobs.push(nearby(center, meters, ["primary_school"]), nearby(center, meters, ["school"]));
     if(opts.childcare) jobs.push(nearby(center, meters, ["preschool","child_care_agency"]));
     if(opts.therapy) jobs.push(
@@ -506,7 +516,6 @@ async function search(){
       textSearch(center, meters, "pediatric physical therapy"),
       textSearch(center, meters, "ABA autism therapy"),
       nearby(center, meters, ["physiotherapist"]));
-    jobs.push(textSearch(center, meters, "pediatric clinic"), textSearch(center, meters, "pediatric nurse practitioner"));
 
     const results = await Promise.allSettled(jobs);
     const failures = results.filter(r => r.status === "rejected");
@@ -528,7 +537,9 @@ async function search(){
           ctpAddresses.add(k);
           continue;
         }
-        if(cl.therapy && !opts.therapy) continue;
+        // Only keep the groups that are switched on (e.g. "Schools" alone shows only schools).
+        const group = cl.category === "School" ? "schools" : cl.category === "Preschool / Childcare" ? "childcare" : cl.therapy ? "therapy" : "doctors";
+        if(!opts[group]) continue;
         seen.set(p.id, {
           key: p.id, name: p.displayName || "", category: cl.category, priority: cl.priority,
           priorityRank: PRIORITY_RANK[cl.priority], dist, address: p.formattedAddress || "",
@@ -542,7 +553,7 @@ async function search(){
     drawMap(center, meters);
     render();
     setStatus("Checking the federal NPI registry for pediatric specialists…");
-    const npiNote = await enrichWithNPI(rows);
+    const npiNote = opts.doctors ? await enrichWithNPI(rows) : "";
     rows = rows.filter(r => !(r.npiOnly && ctpAddresses.has(houseNumOf(r.address) + "|" + zipOf(r.address))));
     drawMap(center, meters);
     render();
@@ -551,7 +562,7 @@ async function search(){
     render();
     const npiMsg = npiNote ? " " + npiNote : "";
     setStatus(rows.length
-      ? `Found ${rows.length} places within ${radiusMi} miles of ${c.label}.` +
+      ? `Found ${rows.length} ${rows.length === 1 ? "place" : "places"} within ${radiusMi} miles of ${c.label}.` +
         (quotaHit ? " (The daily search limit was reached partway through, so some results may be missing.)"
                   : failures.length ? ` (${failures.length} search categories failed; results may be incomplete.)` : "") + npiMsg
       : "No places found. Try a larger radius.");
@@ -930,7 +941,7 @@ radiusCustom.addEventListener("change", () => {
   if(picked) search();
 });
 radiusCustom.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); radiusCustom.blur(); } });
-["incSchools","incChildcare","incTherapy"].forEach(id =>
+["incDoctors","incSchools","incChildcare","incTherapy"].forEach(id =>
   document.getElementById(id).addEventListener("change", () => { if(picked) search(); }));
 
 /* ---------- Theme (dark default, light toggle) ---------- */
