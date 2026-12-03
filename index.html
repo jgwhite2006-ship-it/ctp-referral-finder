@@ -410,6 +410,13 @@ function milesBetween(a, b){
   return 2*R*Math.asin(Math.sqrt(h));
 }
 
+const NOT_K12_RE = /pilates|yoga|barre|dance|ballet|martial|karate|taekwondo|jiu.?jitsu|kung fu|boxing|gymnastic|cheer|swim|fitness|gym\b|crossfit|driving|driver|traffic|beauty|cosmetology|barber|nail|esthetic|massage|music|piano|guitar|voice|vocal|art studio|paint|pottery|cooking|culinary|golf|ski\b|flight|aviation|dog|pet|horse|equestrian|tutor|test prep|language school|bible|church|real estate|insurance|truck|cdl|welding|bartend|modeling|acting|drama|photography|coding bootcamp|university|college/i;
+const K12_NAME_RE = /elementary|middle school|junior high|high school|\bschool\b|academy|charter|montessori|k-?12|kindergarten|preparatory|prep school|learning community|stem/i;
+function isK12School(name, types){
+  if(NOT_K12_RE.test(name || "")) return false;
+  if(types.includes("primary_school") || types.includes("secondary_school")) return true;
+  return K12_NAME_RE.test(name || "");
+}
 // Children's Therapy Place's own clinics are left out of the results.
 function isCTP(name){ return /children[’'`]?s\s+therapy\s+place/i.test(name || "") || /^\s*CTP\b/.test(name || ""); }
 let ctpAddresses = new Set(); // "housenumber|zip" of CTP clinics found in this search
@@ -420,7 +427,11 @@ function classify(p){
   const kid = CHILD_RE.test(name);
 
   if(has("preschool") || has("child_care_agency")) return {category:"Preschool / Childcare", priority:"Low"};
-  if(has("school") || has("primary_school") || has("secondary_school")) return {category:"School", priority:"Medium"};
+  if(has("school") || has("primary_school") || has("secondary_school")){
+    // Google's "school" type also covers pilates, dance, driving, music schools, etc.
+    // Keep only K-12 schools; drop the rest entirely.
+    return isK12School(name, types) ? {category:"School", priority:"Medium"} : {category:"Not a K-12 school", priority:"Low", skip:true};
+  }
   if(has("hospital") || has("general_hospital"))
     return kid ? {category:"Children's hospital", priority:"High"} : {category:"Hospital", priority:"Medium"};
   if(isCTP(name)) return {category:"Children's Therapy Place", priority:"Low", self:true};
@@ -507,7 +518,7 @@ async function search(){
       textSearch(center, meters, "child psychologist"),
       textSearch(center, meters, "pediatric clinic"),
       textSearch(center, meters, "pediatric nurse practitioner"));
-    if(opts.schools) jobs.push(nearby(center, meters, ["primary_school"]), nearby(center, meters, ["school"]));
+    if(opts.schools) jobs.push(nearby(center, meters, ["primary_school"]), nearby(center, meters, ["secondary_school"]), nearby(center, meters, ["school"]));
     if(opts.childcare) jobs.push(nearby(center, meters, ["preschool","child_care_agency"]));
     if(opts.therapy) jobs.push(
       textSearch(center, meters, "pediatric therapy clinic"),
@@ -532,6 +543,7 @@ async function search(){
         const dist = milesBetween(center, loc);
         if(dist > radiusMi) continue;
         const cl = classify(p);
+        if(cl.skip) continue;
         if(cl.self){ // skip CTP itself, but remember its address so NPI-only rows there are skipped too
           const k = houseNumOf(p.formattedAddress) + "|" + zipOf(p.formattedAddress);
           ctpAddresses.add(k);
