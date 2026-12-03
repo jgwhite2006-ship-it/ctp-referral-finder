@@ -417,6 +417,17 @@ function isK12School(name, types){
   if(types.includes("primary_school") || types.includes("secondary_school")) return true;
   return K12_NAME_RE.test(name || "");
 }
+const RETAIL_TYPES = ["store","department_store","discount_store","supermarket","grocery_store","shopping_mall","clothing_store",
+  "home_goods_store","electronics_store","convenience_store","pharmacy","drugstore","restaurant","cafe","fast_food_restaurant",
+  "gym","fitness_center","hotel","gas_station","bank","church","place_of_worship","library"];
+const NOT_CHILDCARE_RE = /\btarget\b|walmart|costco|fred meyer|winco|albertsons|kohl'?s|best buy|ikea|home depot|lowe'?s|old navy|marshalls|ross\b|dollar|walgreens|rite aid|cvs|ymca store|church|gym|fitness|bank|library|hotel/i;
+const CHILDCARE_NAME_RE = /preschool|pre-?k|pre-?school|day ?care|child ?care|childcare|early (learning|childhood|education)|learning (center|academy|tree|experience)|kindercare|montessori|nursery|head ?start|tots|toddler|little|kids|kiddie|children|academy|bright horizons|goddard|primrose|tutor time|la petite|creative world|discovery/i;
+function isChildcare(name, types, primaryType){
+  if(NOT_CHILDCARE_RE.test(name || "")) return false;
+  if(types.some(t => RETAIL_TYPES.includes(t)) && !CHILDCARE_NAME_RE.test(name || "")) return false;
+  if(primaryType === "preschool" || primaryType === "child_care_agency") return true;
+  return CHILDCARE_NAME_RE.test(name || "");
+}
 // Children's Therapy Place's own clinics are left out of the results.
 function isCTP(name){ return /children[’'`]?s\s+therapy\s+place/i.test(name || "") || /^\s*CTP\b/.test(name || ""); }
 let ctpAddresses = new Set(); // "housenumber|zip" of CTP clinics found in this search
@@ -426,7 +437,10 @@ function classify(p){
   const has = t => types.includes(t);
   const kid = CHILD_RE.test(name);
 
-  if(has("preschool") || has("child_care_agency")) return {category:"Preschool / Childcare", priority:"Low"};
+  if(has("preschool") || has("child_care_agency")){
+    // Stores like Target can carry a childcare tag in Google's data; keep only real childcare/preschools.
+    return isChildcare(name, types, p.primaryType) ? {category:"Preschool / Childcare", priority:"Low"} : {category:"Not childcare", priority:"Low", skip:true};
+  }
   if(has("school") || has("primary_school") || has("secondary_school")){
     // Google's "school" type also covers pilates, dance, driving, music schools, etc.
     // Keep only K-12 schools; drop the rest entirely.
